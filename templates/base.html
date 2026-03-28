@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Falling & Catch Game{% endblock %}</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Luckiest Guy (game titles) + Fredoka (UI) + Outfit (body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Fredoka:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <!-- Tailwind config (kept for play.html compatibility) -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        kids: {
+                            bg: '#F0F9FF',
+                            blue: '#3B82F6',
+                            blueDark: '#1D4ED8',
+                            orange: '#F9B42D',
+                            orangeDark: '#D97706',
+                            green: '#22C55E',
+                            greenDark: '#15803D',
+                            red: '#EF4444',
+                            redDark: '#B91C1C',
+                            text: '#334155',
+                        }
+                    },
+                    fontFamily: {
+                        fredoka: ['"Fredoka"', 'sans-serif'],
+                        outfit: ['"Outfit"', 'sans-serif'],
+                    },
+                    boxShadow: {
+                        '3d-blue': '0 8px 0 #1D4ED8',
+                        '3d-orange': '0 8px 0 #D97706',
+                        '3d-green': '0 8px 0 #15803D',
+                        '3d-red': '0 8px 0 #B91C1C',
+                    },
+                    keyframes: {
+                        'bounce-in': {
+                            '0%': { transform: 'scale(0.8)', opacity: '0' },
+                            '50%': { transform: 'scale(1.05)', opacity: '1' },
+                            '100%': { transform: 'scale(1)', opacity: '1' },
+                        },
+                        'pop': {
+                            '0%': { transform: 'scale(1)' },
+                            '50%': { transform: 'scale(1.2)' },
+                            '100%': { transform: 'scale(1)' },
+                        },
+                        'jiggle': {
+                            '0%, 100%': { transform: 'rotate(-3deg)' },
+                            '50%': { transform: 'rotate(3deg)' },
+                        }
+                    },
+                    animation: {
+                        'bounce-in': 'bounce-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+                        'pop': 'pop 0.3s ease-in-out',
+                        'jiggle': 'jiggle 0.4s ease-in-out infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* ── Neon Design System ────────────────────────────────── */
+        :root {
+            --cyan: #22d3ee;
+            --cyan-glow: #2bfefa;
+            --cyan-dark: #0891b2;
+            --navy-deep: #15316a;
+            --navy-mid: #1a3c82;
+            --navy-light: #2b5cbe;
+            --green-mode: #00ff88;
+            --orange-mode: #f97316;
+            --bg-gradient: linear-gradient(180deg,
+                #15316a 0%,
+                #183879 15%,
+                #1a3c82 23%,
+                #1d4391 38%,
+                #1f499d 50%,
+                #214da6 60%,
+                #2b5cbe 70%,
+                #1d4491 76%,
+                #142d63 83%,
+                #2960d0 100%);
+        }
+
+        * {
+            font-family: 'Fredoka', sans-serif;
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            background: var(--bg-gradient);
+            background-attachment: fixed;
+            overflow-x: hidden;
+        }
+
+        /* ── Starfield ───────────────────────────────────────── */
+        #starfield {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .star {
+            position: absolute;
+            border-radius: 50%;
+            background: white;
+            animation: twinkle var(--dur, 3s) ease-in-out infinite;
+            animation-delay: var(--delay, 0s);
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.2; transform: scale(1); }
+            50%       { opacity: 1;   transform: scale(1.4); }
+        }
+
+        /* ── Mountain silhouette (fixed bottom) ──────────────── */
+        #mountains {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        /* ── Page content sits above starfield & mountains ───── */
+        .page-content {
+            position: relative;
+            z-index: 10;
+            min-height: 100vh;
+        }
+
+        /* ── Luckiest Guy helper ─────────────────────────────── */
+        .font-lucky {
+            font-family: 'Luckiest Guy', cursive;
+            letter-spacing: 0.04em;
+        }
+
+        /* ── Neon cyan text glow ─────────────────────────────── */
+        .neon-text {
+            color: var(--cyan);
+            text-shadow:
+                0 0 4px rgba(43, 254, 250, 0.4),
+                0 0 10px rgba(43, 254, 250, 0.3),
+                0 0 30px rgba(43, 254, 250, 0.2),
+                0 4px 4px rgba(0,0,0,0.25);
+        }
+
+        /* ── Glowing border ──────────────────────────────────── */
+        .glow-border {
+            border: 3px solid var(--cyan-glow);
+            box-shadow:
+                0 0 8px rgba(43, 254, 250, 0.4),
+                inset 0 0 8px rgba(43, 254, 250, 0.05);
+        }
+
+        /* ── Game panel (glass card) ─────────────────────────── */
+        .game-panel {
+            background: #1a3058;
+            border: 4px solid var(--cyan);
+            border-radius: 40px;
+            box-shadow: 23px 24px 10px rgba(0,0,0,0.09), 0 0 20px rgba(34,211,238,0.2);
+        }
+
+        .game-panel-outer {
+            background: rgba(160, 161, 163, 0.15);
+            backdrop-filter: blur(6px);
+            border: 2px solid rgba(34,211,238,0.3);
+            border-radius: 44px;
+            box-shadow: 0 0 30px rgba(34,211,238,0.15);
+        }
+
+        /* ── Mode Cards ──────────────────────────────────────── */
+        .mode-card {
+            background: #adadad;
+            border-radius: 40px;
+            overflow: hidden;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            cursor: pointer;
+        }
+
+        .mode-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+        }
+
+        .mode-card.card-selected {
+            transform: translateY(-4px);
+            box-shadow: 0 0 20px rgba(34,211,238,0.6);
+        }
+
+        .mode-card-abc    { border: 8px solid var(--cyan); }
+        .mode-card-animals{ border: 8px solid var(--green-mode); }
+        .mode-card-shapes { border: 8px solid var(--orange-mode); }
+
+        /* ── Level Cards ─────────────────────────────────────── */
+        .level-card-outer {
+            filter: blur(0);
+            border: 2px solid var(--cyan-glow);
+            border-radius: 40px;
+            box-shadow: 0 0 18px rgba(43,254,250,0.3);
+        }
+
+        .level-card-inner {
+            background: #1a1f3d;
+            border: 3px solid var(--cyan);
+            border-radius: 38px;
+            overflow: hidden;
+            box-shadow: 0 5px 5px rgba(0,0,0,0.25);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+            cursor: pointer;
+        }
+
+        .level-card-inner:hover {
+            transform: translateX(4px);
+            border-color: var(--cyan-glow);
+        }
+
+        .level-card-inner.card-selected {
+            border-color: var(--cyan-glow);
+            box-shadow: 0 0 20px rgba(43,254,250,0.5);
+        }
+
+        /* ── Cyan pill button ────────────────────────────────── */
+        .btn-cyan {
+            background: var(--cyan);
+            color: white;
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 700;
+            font-size: 1.25rem;
+            padding: 0.9rem 3rem;
+            border-radius: 50px;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 4px 4px rgba(0,0,0,0.25);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+
+        .btn-cyan:hover {
+            background: var(--cyan-glow);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(34,211,238,0.5);
+        }
+
+        .btn-cyan:disabled {
+            background: #4b5563;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* ── Settings gear ───────────────────────────────────── */
+        .settings-btn {
+            position: fixed;
+            top: 24px;
+            right: 32px;
+            z-index: 50;
+            font-size: 2rem;
+            color: white;
+            opacity: 0.8;
+            transition: opacity 0.2s ease, transform 0.3s ease;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .settings-btn:hover {
+            opacity: 1;
+            transform: rotate(45deg);
+        }
+
+        /* ── Legacy helpers (kept for play.html compatibility) ── */
+        .glass {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.15);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+        }
+
+        .card {
+            background: white;
+            border-radius: 1.5rem;
+            padding: 2rem;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 50px rgba(0,0,0,0.15);
+        }
+
+        .card-selected {
+            border: 3px solid var(--cyan) !important;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 2rem;
+            font-weight: 600;
+            font-size: 1.1rem;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102,126,234,0.4);
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102,126,234,0.6);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 2rem;
+            font-weight: 600;
+            font-size: 1.1rem;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(245,87,108,0.4);
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(245,87,108,0.6);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 2rem;
+            font-weight: 600;
+            font-size: 1.1rem;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(79,172,254,0.4);
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(79,172,254,0.6);
+        }
+
+        /* ── Animations ──────────────────────────────────────── */
+        @keyframes bounce-custom {
+            0%,100% { transform: translateY(0); }
+            50%      { transform: translateY(-12px); }
+        }
+
+        @keyframes shake {
+            0%,100% { transform: translateX(0); }
+            10%,30%,50%,70%,90% { transform: translateX(-10px); }
+            20%,40%,60%,80%     { transform: translateX(10px); }
+        }
+
+        @keyframes pulse-glow {
+            0%,100% { opacity: 1; text-shadow: 0 0 4px rgba(43,254,250,0.4), 0 0 10px rgba(43,254,250,0.3); }
+            50%      { opacity: 0.75; text-shadow: 0 0 20px rgba(43,254,250,0.8), 0 0 40px rgba(43,254,250,0.5); }
+        }
+
+        @keyframes float {
+            0%,100% { transform: translateY(0) rotate(-2deg); }
+            50%      { transform: translateY(-16px) rotate(2deg); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes loading-bar {
+            from { width: 0%; }
+            to   { width: 100%; }
+        }
+
+        @keyframes spin-slow {
+            from { transform: rotate(0deg); }
+            to   { transform: rotate(360deg); }
+        }
+
+        .bounce      { animation: bounce-custom 2s ease-in-out infinite; }
+        .float-anim  { animation: float 3s ease-in-out infinite; }
+        .shake       { animation: shake 0.5s ease-in-out; }
+        .pulse       { animation: pulse-glow 2s ease-in-out infinite; }
+        .fade-in     { animation: fadeIn 0.5s ease-out forwards; }
+
+        /* ── Score / heart legacy ────────────────────────────── */
+        .heart { display: inline-block; transition: transform 0.3s ease; }
+        .heart-lost { animation: pulse-glow 0.5s ease-out; opacity: 0.3; }
+
+        @keyframes score-bounce {
+            0%,100% { transform: scale(1); }
+            50%      { transform: scale(1.2); }
+        }
+
+        .score-bounce { animation: score-bounce 0.6s; }
+    </style>
+
+    {% block extra_styles %}{% endblock %}
+</head>
+
+<body>
+    <!-- ── Starfield layer ────────────────────────────────────── -->
+    <div id="starfield"></div>
+
+    <!-- ── Mountain silhouette ───────────────────────────────── -->
+    <svg id="mountains" viewBox="0 0 1440 220" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMax slice">
+        <!-- Far distant mountains -->
+        <path d="M0,150 C120,120 250,100 380,110 C510,120 600,90 720,95 C840,100 960,85 1100,95 C1220,103 1360,88 1440,82 L1440,220 L0,220 Z" fill="#1e3d7a" opacity="0.7"/>
+        <!-- Mid mountains -->
+        <path d="M0,165 C80,148 170,140 270,128 C370,116 440,138 570,130 C680,123 780,145 920,138 C1020,132 1160,122 1280,130 C1360,136 1410,128 1440,124 L1440,220 L0,220 Z" fill="#142952" opacity="0.85"/>
+        <!-- Pine tree group left -->
+        <polygon points="32,190 50,148 68,190" fill="#0a1730"/>
+        <polygon points="38,178 56,130 74,178" fill="#0d1e40"/>
+        <polygon points="52,185 72,137 92,185" fill="#0a1730"/>
+        <polygon points="18,195 34,158 50,195" fill="#0d1e40"/>
+        <!-- Pine tree group right -->
+        <polygon points="1350,192 1368,150 1386,192" fill="#0a1730"/>
+        <polygon points="1358,180 1376,132 1394,180" fill="#0d1e40"/>
+        <!-- Foreground ground -->
+        <path d="M0,195 C180,182 360,188 540,192 C720,196 900,183 1080,188 C1200,191 1340,185 1440,183 L1440,220 L0,220 Z" fill="#0a1730"/>
+    </svg>
+
+    <!-- ── Page content ───────────────────────────────────────── -->
+    <div class="page-content">
+        {% block content %}{% endblock %}
+    </div>
+
+    {% block extra_scripts %}{% endblock %}
+
+    <!-- ── Generate random stars ─────────────────────────────── -->
+    <script>
+        (function () {
+            const sf = document.getElementById('starfield');
+            if (!sf) return;
+            const count = 160;
+            for (let i = 0; i < count; i++) {
+                const s = document.createElement('div');
+                s.className = 'star';
+                const size = (Math.random() * 2.5 + 0.8).toFixed(1);
+                s.style.cssText = [
+                    `left:${(Math.random()*100).toFixed(2)}%`,
+                    `top:${(Math.random()*75).toFixed(2)}%`,
+                    `width:${size}px`,
+                    `height:${size}px`,
+                    `--dur:${(Math.random()*3+2).toFixed(1)}s`,
+                    `--delay:${(Math.random()*4).toFixed(2)}s`,
+                    `opacity:${(Math.random()*0.5+0.1).toFixed(2)}`
+                ].join(';');
+                sf.appendChild(s);
+            }
+        })();
+    </script>
+</body>
+
+</html>

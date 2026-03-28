@@ -1,0 +1,373 @@
+{% extends 'base.html' %}
+
+{% block title %}Select Mode & Level - Falling & Catch{% endblock %}
+
+{% block extra_styles %}
+<style>
+    /* ── Panel ───────────────────────────────────────────── */
+    .select-panel-wrap {
+        background: rgba(160, 161, 163, 0.12);
+        backdrop-filter: blur(6px);
+        border: 2px solid rgba(34, 211, 238, 0.35);
+        border-radius: 44px;
+        padding: 6px;
+        box-shadow: 0 0 40px rgba(34, 211, 238, 0.12);
+    }
+
+    .select-panel {
+        background: #1a3058;
+        border: 4px solid #1cbdd6;
+        border-radius: 40px;
+        padding: 2.5rem 2.5rem 2rem;
+        box-shadow: 23px 24px 10px rgba(0,0,0,0.09);
+        position: relative;
+        overflow: hidden;
+    }
+
+    .panel-title {
+        font-family: 'Luckiest Guy', cursive;
+        font-size: clamp(2rem, 4vw, 3.2rem);
+        color: #22d3ee;
+        text-shadow: 0 0 8px rgba(43,254,250,0.4), 0 4px 4px rgba(0,0,0,0.25);
+        letter-spacing: 0.04em;
+        text-align: center;
+        margin-bottom: 0.25rem;
+    }
+
+    .panel-subtitle {
+        font-family: 'Fredoka', sans-serif;
+        font-weight: 700;
+        color: white;
+        font-size: 1.3rem;
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+
+    /* ── Section headings ────────────────────────────────── */
+    .section-label {
+        font-family: 'Fredoka', sans-serif;
+        font-weight: 700;
+        color: rgba(255,255,255,0.6);
+        font-size: 1.05rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin-bottom: 1rem;
+        padding-left: 4px;
+    }
+
+    /* ── Mode cards ──────────────────────────────────────── */
+    .mode-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+        margin-bottom: 1.75rem;
+    }
+
+    .mode-card-wrap {
+        background: #adadad;
+        border-radius: 24px;
+        overflow: hidden;
+        cursor: pointer;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        padding: 1rem 0.75rem;
+        text-align: center;
+    }
+
+    .mode-card-wrap:hover { transform: translateY(-4px); }
+    .mode-card-wrap.card-selected { transform: translateY(-4px); }
+
+    .mode-card-abc     { border: 6px solid #22d3ee; }
+    .mode-card-abc.card-selected     { box-shadow: 0 0 20px rgba(34,211,238,0.7); }
+    .mode-card-animals { border: 6px solid #00ff88; }
+    .mode-card-animals.card-selected { box-shadow: 0 0 20px rgba(0,255,136,0.6); }
+    .mode-card-shapes  { border: 6px solid #f97316; }
+    .mode-card-shapes.card-selected  { box-shadow: 0 0 20px rgba(249,115,22,0.6); }
+
+    .mode-icon-wrap {
+        width: 44px; height: 44px;
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        margin: 0 auto 0.5rem;
+        font-size: 1.5rem;
+    }
+
+    .mode-icon-abc     { background: #22d3ee; }
+    .mode-icon-animals { background: #00ff88; }
+    .mode-icon-shapes  { background: #f97316; }
+
+    .mode-card-name {
+        font-weight: 700;
+        font-size: 1.3rem;
+        color: #13326c;
+        margin-bottom: 0.2rem;
+    }
+
+    .mode-card-sub {
+        font-size: 1rem;
+        color: #1d1d1d;
+        font-weight: 600;
+    }
+
+    /* ── Level cards ─────────────────────────────────────── */
+    .level-cards-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        margin-bottom: 1.75rem;
+    }
+
+    .level-card-row {
+        background: rgba(26, 32, 61, 0.9);
+        border: 3px solid #22d3ee;
+        border-radius: 28px;
+        padding: 0.85rem 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        cursor: pointer;
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        box-shadow: 0 3px 5px rgba(0,0,0,0.25);
+    }
+
+    .level-card-row:hover {
+        transform: translateX(6px);
+        border-color: #2bfefa;
+    }
+
+    .level-card-row.card-selected {
+        border-color: #2bfefa;
+        box-shadow: 0 0 18px rgba(43,254,250,0.45);
+        transform: translateX(4px);
+    }
+
+    .level-icon-box {
+        width: 52px; height: 52px;
+        border: 2px solid rgba(34,211,238,0.6);
+        border-radius: 14px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1.6rem;
+        flex-shrink: 0;
+        background: rgba(34,211,238,0.08);
+    }
+
+    .level-name {
+        font-weight: 700;
+        font-size: 1.35rem;
+        color: #22d3ee;
+    }
+
+    .level-age {
+        font-size: 1.05rem;
+        color: rgba(255,255,255,0.75);
+    }
+
+    .level-detail {
+        font-size: 0.95rem;
+        color: rgba(255,255,255,0.5);
+        margin-top: 0.15rem;
+    }
+
+    .level-check {
+        margin-left: auto;
+        color: #22d3ee;
+        opacity: 0;
+        font-size: 1.2rem;
+        transition: opacity 0.2s ease;
+    }
+
+    .level-card-row.card-selected .level-check { opacity: 1; }
+
+    /* ── Divider ─────────────────────────────────────────── */
+    .panel-divider {
+        border: none;
+        border-top: 1px solid rgba(34,211,238,0.2);
+        margin: 1.25rem 0;
+    }
+
+    /* ── Bottom row ──────────────────────────────────────── */
+    .panel-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+
+    .hint-text {
+        color: rgba(255,255,255,0.6);
+        font-size: 1.1rem;
+    }
+
+    /* ── Error ───────────────────────────────────────────── */
+    .error-banner {
+        background: rgba(239,68,68,0.25);
+        border: 2px solid #f87171;
+        border-radius: 16px;
+        padding: 0.85rem 1.25rem;
+        color: #fca5a5;
+        margin-bottom: 1.5rem;
+        font-weight: 600;
+    }
+
+    /* ── Selection status pill ───────────────────────────── */
+    #selectionDisplay {
+        background: rgba(34,211,238,0.12);
+        border: 1px solid rgba(34,211,238,0.4);
+        border-radius: 50px;
+        padding: 0.5rem 1.25rem;
+        color: #22d3ee;
+        font-size: 0.9rem;
+        font-weight: 600;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+
+    /* Responsive: stack to 1-column on mobile */
+    @media (max-width: 600px) {
+        .mode-cards-grid { grid-template-columns: 1fr; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Settings gear (top-right, links to calibration) -->
+<a href="{% url 'game:calibration' %}" class="settings-btn" title="Calibrate Camera">
+    <i class="fas fa-gear"></i>
+</a>
+
+<div class="min-h-screen flex flex-col items-center justify-center px-6 py-10">
+
+    <!-- ── Panel ─────────────────────────────────────────── -->
+    <div class="select-panel-wrap w-full fade-in" style="max-width: 900px;">
+        <div class="select-panel">
+
+            <!-- Title -->
+            <h1 class="panel-title">FALLING &amp; CATCH</h1>
+            <p class="panel-subtitle">Choose Your Game Mode</p>
+
+            {% if error %}
+            <div class="error-banner">
+                <i class="fas fa-exclamation-circle mr-2"></i>{{ error }}
+            </div>
+            {% endif %}
+
+            <!-- ── Mode Selection ─────────────────────── -->
+            <p class="section-label">Game Mode</p>
+            <div class="mode-cards-grid">
+                {% for mode_key, mode in modes.items %}
+                <div class="mode-card-wrap mode-card-{{ mode_key }}" data-mode="{{ mode_key }}"
+                     onclick="selectMode('{{ mode_key }}')">
+                    <div class="mode-icon-wrap mode-icon-{{ mode_key }}">
+                        {{ mode.icon }}
+                    </div>
+                    <div class="mode-card-name">{{ mode.name }}</div>
+                    <div class="mode-card-sub">{{ mode.description }}</div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <hr class="panel-divider">
+
+            <!-- ── Level Selection ────────────────────── -->
+            <p class="section-label">Difficulty Level</p>
+            <div class="level-cards-list">
+                {% for level_key, level in levels.items %}
+                <div class="level-card-row" data-level="{{ level_key }}"
+                     onclick="selectLevel('{{ level_key }}')">
+                    <div class="level-icon-box">{{ level.icon }}</div>
+                    <div>
+                        <div class="level-name">{{ level.name }}</div>
+                        <div class="level-age">{{ level.description }}</div>
+                        <div class="level-detail">
+                            <i class="fas fa-heart mr-1" style="color:#f87171;"></i>{{ level.starting_hearts }} hearts &nbsp;·&nbsp;
+                            <i class="fas fa-clock mr-1" style="color:#22d3ee;"></i>{{ level.time_limit }}s
+                        </div>
+                    </div>
+                    <i class="fas fa-check-circle level-check"></i>
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- ── Footer ─────────────────────────────── -->
+            <div class="panel-footer">
+                <span class="hint-text">
+                    <i class="fas fa-hand mr-1"></i> Use your hand to catch items!
+                </span>
+                <div id="selectionDisplay">
+                    <span id="selectionText"></span>
+                </div>
+                <button id="startBtn" class="btn-cyan" onclick="startGame()" disabled>
+                    <i class="fas fa-play mr-2"></i>PLAY
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Back link -->
+    <a href="{% url 'game:home' %}" class="mt-6 fade-in"
+       style="color: rgba(255,255,255,0.5); font-size: 0.9rem; text-decoration: none; transition: color 0.2s ease;"
+       onmouseover="this.style.color='#22d3ee'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">
+        <i class="fas fa-arrow-left mr-2"></i>Back to Home
+    </a>
+
+</div>
+
+<script>
+    let selectedMode = null;
+    let selectedLevel = null;
+
+    function selectMode(mode) {
+        selectedMode = mode;
+
+        // Update UI
+        document.querySelectorAll('.mode-card-wrap').forEach(card => {
+            card.classList.remove('card-selected');
+        });
+        document.querySelector(`[data-mode="${mode}"]`).classList.add('card-selected');
+
+        updateSelection();
+    }
+
+    function selectLevel(level) {
+        selectedLevel = level;
+
+        // Update UI
+        document.querySelectorAll('.level-card-row').forEach(card => {
+            card.classList.remove('card-selected');
+        });
+        document.querySelector(`[data-level="${level}"]`).classList.add('card-selected');
+
+        updateSelection();
+    }
+
+    function updateSelection() {
+        const startBtn = document.getElementById('startBtn');
+        const display = document.getElementById('selectionDisplay');
+        const displayText = document.getElementById('selectionText');
+
+        if (selectedMode && selectedLevel) {
+            startBtn.disabled = false;
+
+            const modeName = document.querySelector(`[data-mode="${selectedMode}"] .mode-card-name`).textContent;
+            const levelName = document.querySelector(`[data-level="${selectedLevel}"] .level-name`).textContent;
+
+            displayText.innerHTML = `
+                <i class="fas fa-check-circle mr-2"></i>
+                ${modeName} · ${levelName}
+            `;
+            display.style.opacity = '1';
+        } else {
+            startBtn.disabled = true;
+            display.style.opacity = '0';
+        }
+    }
+
+    function startGame() {
+        if (selectedMode && selectedLevel) {
+            window.location.href = `/play/${selectedMode}/${selectedLevel}/`;
+        }
+    }
+</script>
+{% endblock %}

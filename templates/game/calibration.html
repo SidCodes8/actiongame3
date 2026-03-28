@@ -1,0 +1,472 @@
+{% extends 'base.html' %}
+
+{% block title %}Hand Calibration - Falling & Catch{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .calib-title {
+        font-family: 'Luckiest Guy', cursive;
+        color: #22d3ee;
+        font-size: clamp(2.5rem, 6vw, 5rem);
+        letter-spacing: 0.3em;
+        text-align: center;
+        text-shadow:
+            0 0 6px  rgba(43,254,250,0.5),
+            0 0 18px rgba(43,254,250,0.35),
+            0 0 40px rgba(43,254,250,0.2),
+            0 4px 4px rgba(0,0,0,0.3);
+        margin-bottom: 2rem;
+    }
+
+    /* ── Camera panel ────────────────────────────────────── */
+    .camera-wrap {
+        position: relative;
+        width: 100%;
+        max-width: 740px;
+        margin: 0 auto;
+        border-radius: 20px;
+        overflow: hidden;
+        border: 3px solid rgba(34,211,238,0.6);
+        box-shadow: 0 0 30px rgba(34,211,238,0.2);
+        background: #000;
+        aspect-ratio: 4/3;
+    }
+
+    #videoElement {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        object-fit: cover;
+        transform: scaleX(-1);
+    }
+
+    #calibrationCanvas {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        transform: scaleX(-1);
+        pointer-events: none;
+    }
+
+    /* Hand detect badge */
+    #handIndicator {
+        position: absolute;
+        top: 16px; left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0,0,0,0.65);
+        color: white;
+        padding: 8px 20px;
+        border-radius: 50px;
+        font-weight: 700;
+        font-size: 0.95rem;
+        z-index: 10;
+        border: 2px solid rgba(255,255,255,0.2);
+        transition: background 0.3s ease, border-color 0.3s ease;
+        white-space: nowrap;
+    }
+
+    #handIndicator.detected {
+        background: rgba(0,200,80,0.75);
+        border-color: rgba(0,255,136,0.6);
+    }
+
+    /* Boundary lines */
+    .calib-line {
+        position: absolute;
+        top: 10%; height: 80%;
+        width: 4px;
+        background: rgba(43,254,250,0.7);
+        box-shadow: 0 0 18px rgba(43,254,250,0.6);
+        border-radius: 2px;
+        transition: background 0.3s ease, box-shadow 0.3s ease;
+        pointer-events: none;
+    }
+
+    .calib-line.captured {
+        background: rgba(0,255,136,0.9);
+        box-shadow: 0 0 24px rgba(0,255,136,0.8);
+    }
+
+    #leftLine  { left: 20%; }
+    #rightLine { right: 20%; }
+
+    /* Capture buttons overlaid on camera */
+    .calib-overlay-btn {
+        position: absolute;
+        top: 50%; transform: translateY(-50%);
+        padding: 10px 18px;
+        background: rgba(34,211,238,0.85);
+        color: white;
+        border: none;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 0.9rem;
+        cursor: pointer;
+        z-index: 20;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+        transition: background 0.2s ease, transform 0.2s ease;
+    }
+
+    .calib-overlay-btn:hover { background: rgba(43,254,250,1); transform: translateY(-50%) scale(1.05); }
+    .calib-overlay-btn:disabled {
+        background: rgba(100,100,100,0.5);
+        cursor: not-allowed;
+        transform: translateY(-50%);
+    }
+
+    #captureLeftBtn  { right: 5%; }
+    #captureRightBtn { left: 5%; }
+
+    /* ── Instructions below camera ───────────────────────── */
+    .instruction-text {
+        font-family: 'Fredoka', sans-serif;
+        font-weight: 700;
+        font-size: clamp(1.2rem, 2.5vw, 1.6rem);
+        color: white;
+        text-align: center;
+        line-height: 1.5;
+    }
+
+    .hand-detected-text {
+        font-family: 'Fredoka', sans-serif;
+        font-weight: 700;
+        font-size: clamp(1.2rem, 2.5vw, 1.6rem);
+        color: #00ff88;
+        text-align: center;
+        opacity: 0;
+        transition: opacity 0.4s ease;
+    }
+
+    .hand-detected-text.visible { opacity: 1; }
+
+    /* ── Value boxes ─────────────────────────────────────── */
+    .value-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+        max-width: 740px;
+        margin: 0 auto;
+    }
+
+    .value-box {
+        background: linear-gradient(135deg, #1d4391, #2b5cbe);
+        border: 2px solid rgba(34,211,238,0.4);
+        border-radius: 16px;
+        padding: 1rem;
+        text-align: center;
+        transition: background 0.3s ease;
+    }
+
+    .value-box.captured {
+        background: linear-gradient(135deg, #166534, #16a34a);
+        border-color: rgba(0,255,136,0.6);
+    }
+
+    .value-label { color: rgba(255,255,255,0.7); font-size: 0.85rem; margin-bottom: 0.5rem; }
+    .value-num   { color: white; font-size: 1.6rem; font-weight: 700; }
+
+    /* ── How-to steps ────────────────────────────────────── */
+    .how-panel {
+        background: rgba(255,255,255,0.07);
+        border: 1px solid rgba(34,211,238,0.2);
+        border-radius: 24px;
+        padding: 1.5rem 2rem;
+        max-width: 740px;
+        margin: 0 auto;
+    }
+
+    .step-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        margin-bottom: 0.75rem;
+        font-size: 0.95rem;
+        color: rgba(255,255,255,0.85);
+    }
+
+    .step-num {
+        background: var(--cyan, #22d3ee);
+        color: white;
+        width: 24px; height: 24px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 0.8rem; font-weight: 700;
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen px-6 py-10 flex flex-col items-center gap-6">
+
+    <!-- Back link -->
+    <a href="{% url 'game:level_select' %}"
+       style="align-self: flex-start; color: rgba(255,255,255,0.55); font-size: 0.95rem; text-decoration: none; transition: color 0.2s ease;"
+       onmouseover="this.style.color='#22d3ee'" onmouseout="this.style.color='rgba(255,255,255,0.55)'">
+        <i class="fas fa-arrow-left mr-2"></i>Back to Level Select
+    </a>
+
+    <!-- ── Title ──────────────────────────────────────────── -->
+    <h1 class="calib-title fade-in">HAND CALIBRATION</h1>
+
+    <!-- ── Camera feed ────────────────────────────────────── -->
+    <div class="camera-wrap fade-in" style="animation-delay: 0.15s; opacity: 0; animation-fill-mode: forwards;">
+        <video id="videoElement" autoplay playsinline></video>
+        <canvas id="calibrationCanvas"></canvas>
+
+        <!-- Hand badge -->
+        <div id="handIndicator">Waiting for hand...</div>
+
+        <!-- Boundary lines -->
+        <div id="leftLine"  class="calib-line"></div>
+        <div id="rightLine" class="calib-line"></div>
+
+        <!-- Capture buttons -->
+        <button id="captureLeftBtn" class="calib-overlay-btn">
+            <i class="fas fa-hand-point-left mr-1"></i> Capture Right
+        </button>
+        <button id="captureRightBtn" class="calib-overlay-btn" disabled>
+            <i class="fas fa-hand-point-right mr-1"></i> Capture Left
+        </button>
+    </div>
+
+    <!-- ── Instructions text ──────────────────────────────── -->
+    <div class="fade-in" style="animation-delay: 0.3s; opacity: 0; animation-fill-mode: forwards;">
+        <p id="instructionText" class="instruction-text">Move your hand to RIGHT<br>and press CAPTURE RIGHT</p>
+        <p id="handDetectedText" class="hand-detected-text mt-2">Hand Detected ✓</p>
+    </div>
+
+    <!-- ── Boundary values ────────────────────────────────── -->
+    <div class="value-row w-full fade-in" style="animation-delay: 0.4s; opacity: 0; animation-fill-mode: forwards;">
+        <div id="leftValueBox" class="value-box">
+            <div class="value-label">Right Boundary</div>
+            <div id="leftValue" class="value-num">Not Set</div>
+        </div>
+        <div id="rightValueBox" class="value-box">
+            <div class="value-label">Left Boundary</div>
+            <div id="rightValue" class="value-num">Not Set</div>
+        </div>
+    </div>
+
+    <!-- ── Save button ────────────────────────────────────── -->
+    <div class="fade-in" style="animation-delay: 0.5s; opacity: 0; animation-fill-mode: forwards;">
+        <button id="saveBtn" class="btn-cyan" onclick="saveCalibration()" disabled>
+            <i class="fas fa-check mr-2"></i>Save &amp; Continue
+        </button>
+    </div>
+
+    <!-- ── How-to steps ───────────────────────────────────── -->
+    <div class="how-panel fade-in" style="animation-delay: 0.6s; opacity: 0; animation-fill-mode: forwards;">
+        <h2 style="color: #22d3ee; font-weight: 700; margin-bottom: 1rem;">
+            <i class="fas fa-circle-info mr-2"></i>How to Calibrate
+        </h2>
+        <div class="step-item"><div class="step-num">1</div><span>Move your hand to the <strong>far right</strong> edge of where you want to play</span></div>
+        <div class="step-item"><div class="step-num">2</div><span>Click <strong>"Capture Right"</strong> while holding your hand there</span></div>
+        <div class="step-item"><div class="step-num">3</div><span>Move your hand to the <strong>far left</strong> edge</span></div>
+        <div class="step-item"><div class="step-num">4</div><span>Click <strong>"Capture Left"</strong> button</span></div>
+        <div class="step-item"><div class="step-num">5</div><span>Click <strong>"Save &amp; Continue"</strong> to start playing!</span></div>
+    </div>
+
+</div>
+
+<script>
+    // MediaPipe Hands setup
+    let hands, camera;
+    let currentHandX = null;
+    let leftBound = null;
+    let rightBound = null;
+
+    const videoElement = document.getElementById('videoElement');
+    const canvasElement = document.getElementById('calibrationCanvas');
+    const canvasCtx = canvasElement.getContext('2d');
+
+    // Initialize MediaPipe Hands
+    function initializeHands() {
+        hands = new Hands({
+            locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+            }
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onHandResults);
+
+        camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({ image: videoElement });
+            },
+            width: 1280,
+            height: 720
+        });
+
+        camera.start();
+    }
+
+    // Function to resize canvas to match displayed video dimensions
+    function resizeCanvas() {
+        const video = document.getElementById('videoElement');
+        const canvas = document.getElementById('calibrationCanvas');
+
+        const displayWidth = video.clientWidth;
+        const displayHeight = video.clientHeight;
+
+        canvas.width = displayWidth;
+        canvas.height = displayHeight;
+    }
+
+    // Handle hand tracking results
+    function onHandResults(results) {
+        resizeCanvas();
+
+        canvasCtx.save();
+        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+        const indicator = document.getElementById('handIndicator');
+        const detectedText = document.getElementById('handDetectedText');
+
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const landmarks = results.multiHandLandmarks[0];
+
+            drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {
+                color: '#00FF00',
+                lineWidth: 4
+            });
+            drawLandmarks(canvasCtx, landmarks, {
+                color: '#FF0000',
+                lineWidth: 2
+            });
+
+            const wrist = landmarks[0];
+            currentHandX = wrist.x;
+
+            indicator.textContent = 'Hand Detected ✓';
+            indicator.classList.add('detected');
+            detectedText.classList.add('visible');
+        } else {
+            currentHandX = null;
+            indicator.textContent = 'Waiting for hand...';
+            indicator.classList.remove('detected');
+            detectedText.classList.remove('visible');
+        }
+
+        canvasCtx.restore();
+    }
+
+    // Capture left boundary (Right in UI — mirrored camera)
+    document.getElementById('captureLeftBtn').addEventListener('click', () => {
+        if (currentHandX !== null) {
+            leftBound = currentHandX;
+            document.getElementById('leftValue').textContent = (leftBound * 100).toFixed(1) + '%';
+            document.getElementById('leftValueBox').classList.add('captured');
+            document.getElementById('rightLine').classList.add('captured');
+            document.getElementById('captureLeftBtn').disabled = true;
+            document.getElementById('captureRightBtn').disabled = false;
+            document.getElementById('instructionText').innerHTML = 'Now move your hand to LEFT<br>and press CAPTURE LEFT';
+
+            confetti({
+                particleCount: 50,
+                spread: 60,
+                origin: { x: 0.8, y: 0.5 }
+            });
+
+            console.log('Left boundary captured (as Right in UI):', leftBound);
+        } else {
+            alert('No hand detected! Please show your hand to the camera.');
+        }
+    });
+
+    // Capture right boundary (Left in UI — mirrored camera)
+    document.getElementById('captureRightBtn').addEventListener('click', () => {
+        if (currentHandX !== null) {
+            rightBound = currentHandX;
+            document.getElementById('rightValue').textContent = (rightBound * 100).toFixed(1) + '%';
+            document.getElementById('rightValueBox').classList.add('captured');
+            document.getElementById('leftLine').classList.add('captured');
+            document.getElementById('captureRightBtn').disabled = true;
+            document.getElementById('saveBtn').disabled = false;
+            document.getElementById('instructionText').innerHTML = 'Both boundaries captured!<br>Click Save &amp; Continue ✓';
+
+            confetti({
+                particleCount: 50,
+                spread: 60,
+                origin: { x: 0.2, y: 0.5 }
+            });
+
+            console.log('Right boundary captured (as Left in UI):', rightBound);
+        } else {
+            alert('No hand detected! Please show your hand to the camera.');
+        }
+    });
+
+    // Save calibration
+    function saveCalibration() {
+        if (leftBound === null || rightBound === null) {
+            alert('Please capture both left and right boundaries first!');
+            return;
+        }
+
+        // Validate that left < right
+        if (leftBound >= rightBound) {
+            alert('Error: Right boundary must be less than Left boundary (in raw coordinates). Please recalibrate.');
+            // Reset calibration
+            leftBound = null;
+            rightBound = null;
+            document.getElementById('leftValue').textContent = 'Not Set';
+            document.getElementById('rightValue').textContent = 'Not Set';
+            document.getElementById('leftValueBox').classList.remove('captured');
+            document.getElementById('rightValueBox').classList.remove('captured');
+            document.getElementById('leftLine').classList.remove('captured');
+            document.getElementById('rightLine').classList.remove('captured');
+            document.getElementById('captureLeftBtn').disabled = false;
+            document.getElementById('captureRightBtn').disabled = true;
+            document.getElementById('saveBtn').disabled = true;
+            document.getElementById('instructionText').innerHTML = 'Move your hand to RIGHT<br>and press CAPTURE RIGHT';
+            return;
+        }
+
+        // Save to localStorage
+        const calibration = {
+            leftBound: 1 - rightBound,
+            rightBound: 1 - leftBound,
+            calibrated: true,
+            timestamp: new Date().toISOString()
+        };
+
+        localStorage.setItem('handCalibration', JSON.stringify(calibration));
+
+        console.log('Calibration saved:', calibration);
+
+        // Show success
+        confetti({
+            particleCount: 150,
+            spread: 100,
+            origin: { y: 0.6 }
+        });
+
+        // Redirect to level select
+        setTimeout(() => {
+            window.location.href = "{% url 'game:level_select' %}";
+        }, 1500);
+    }
+
+    // Initialize on page load
+    window.addEventListener('load', () => {
+        console.log('Initializing calibration...');
+        initializeHands();
+
+        // Check if already calibrated
+        const saved = localStorage.getItem('handCalibration');
+        if (saved) {
+            const calib = JSON.parse(saved);
+            console.log('Previous calibration found:', calib);
+        }
+    });
+</script>
+{% endblock %}

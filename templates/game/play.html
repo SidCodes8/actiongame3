@@ -1,0 +1,908 @@
+{% extends 'base.html' %}
+
+{% block title %}Playing {{ mode_name }} - {{ level_name }} - Falling & Catch{% endblock %}
+
+{% block extra_styles %}
+<style>
+    /* Retain score bounce animation if needed, or use tailwind one */
+    @keyframes score-bounce {
+
+        0%,
+        100% {
+            transform: scale(1);
+        }
+
+        50% {
+            transform: scale(1.2);
+        }
+    }
+
+    .score-bounce {
+        animation: score-bounce 0.6s;
+    }
+
+    #gameOverModal {
+        background: rgba(15, 23, 42, 0.7);
+        backdrop-filter: blur(8px);
+    }
+
+    .speed-slider {
+        accent-color: #3B82F6;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen p-8">
+    <div class="max-w-6xl mx-auto">
+        <!-- Game Container (Relative Wrapper) -->
+        <div
+            class="relative w-full max-w-[1200px] mx-auto bg-kids-bg rounded-[2rem] overflow-hidden shadow-2xl border-8 border-white fade-in">
+
+            <!-- The HTML5 Canvas -->
+            <canvas id="gameCanvas" width="1200" height="700" class="w-full h-auto block"
+                style="background: linear-gradient(180deg, #e0f7fa 0%, #ffffff 100%);"></canvas>
+
+            <!-- Hidden video element for camera -->
+            <video id="videoElement" width="640" height="480" autoplay playsinline class="hidden"></video>
+
+            <!-- The HUD Overlay -->
+            <div
+                class="absolute top-0 left-0 w-full p-4 md:p-6 flex justify-between items-start pointer-events-none z-10">
+
+                <!-- Top Left: Score & Target -->
+                <div class="flex flex-col gap-3">
+                    <!-- Target Display -->
+                    <div
+                        class="bg-white/90 backdrop-blur-sm px-6 py-3 rounded-2xl border-4 border-kids-orange shadow-lg flex items-center gap-3 animate-bounce-in">
+                        <span class="font-outfit font-bold text-kids-text text-xl">Find:</span>
+                        <span class="font-fredoka font-bold text-kids-orange text-3xl"
+                            id="targetDisplay">Loading...</span>
+                    </div>
+                    <!-- Score Display -->
+                    <div class="bg-white/90 backdrop-blur-sm px-6 py-2 rounded-2xl shadow-lg flex items-center gap-2">
+                        <i class="fa-solid fa-star text-kids-orange text-2xl"></i>
+                        <span class="font-fredoka font-bold text-kids-text text-2xl" id="scoreDisplay">0</span>
+                        <div id="accuracyDisplay" class="text-xs text-gray-500 ml-2">Accuracy: 100%</div>
+                    </div>
+                </div>
+
+                <!-- Top Right: Timer & Hearts -->
+                <div class="flex flex-col items-end gap-3">
+                    <!-- Timer Display -->
+                    <div class="bg-white/90 backdrop-blur-sm px-6 py-3 rounded-2xl shadow-lg border-b-4 border-gray-200 transition-all duration-300"
+                        id="timerWrapper">
+                        <span class="font-fredoka font-bold text-kids-text text-3xl tracking-wider"
+                            id="timerDisplay">2:00</span>
+                    </div>
+
+                    <!-- Health/Hearts -->
+                    <div class="flex gap-2 bg-white/50 backdrop-blur-sm px-4 py-2 rounded-2xl" id="heartsDisplay">
+                        <!-- Hearts will be injected here -->
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Controls Info -->
+        <!-- Controls & Speed Info -->
+        <div class="mt-6 flex flex-col md:flex-row gap-6 items-center justify-between pointer-events-auto">
+            <div class="card w-full md:w-1/2 p-4 text-center">
+                <p class="text-lg font-bold text-kids-text">
+                    <i class="fas fa-hand text-kids-blue mr-2"></i>Move your hand left and right!
+                </p>
+            </div>
+
+            <!-- Speed Slider -->
+            <div class="card w-full md:w-1/2 p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="text-sm font-bold text-gray-700">
+                        <i class="fas fa-gauge-high text-kids-orange mr-2"></i>Game Speed
+                    </div>
+                    <div id="speedValue" class="text-sm font-bold text-kids-blue bg-kids-bg px-2 py-1 rounded-lg">1.0x
+                    </div>
+                </div>
+                <input type="range" id="speedSlider" class="speed-slider w-full" min="0.5" max="3.0" step="0.1"
+                    value="1.0">
+                <div class="flex justify-between text-xs text-gray-400 font-medium px-1 mt-2">
+                    <span>Slower</span>
+                    <span>Normal</span>
+                    <span>Faster</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Game Over Modal -->
+<div id="gameOverModal"
+    class="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <!-- Modal Card -->
+    <div
+        class="bg-white rounded-[2rem] border-8 border-white shadow-2xl w-full max-w-md overflow-hidden relative text-center pb-8 animate-bounce-in">
+
+        <!-- Header Ribbon / Banner -->
+        <div class="bg-kids-orange py-6 px-4 mb-6 relative" id="modalHeaderBg">
+            <div id="gameOverIcon" class="text-5xl mb-2"></div>
+            <h2 id="gameOverTitle" class="font-fredoka font-bold text-4xl text-white drop-shadow-lg text-shadow">
+                Level Complete!
+            </h2>
+        </div>
+
+        <!-- Content -->
+        <div class="px-8">
+            <div class="flex justify-center gap-2 mb-6">
+                <!-- Stars -->
+                <i class="fa-solid fa-star text-kids-orange text-4xl animate-spin-slow"></i>
+                <i class="fa-solid fa-star text-kids-orange text-5xl -mt-4 animate-spin-slow"
+                    style="animation-delay: 0.1s;"></i>
+                <i class="fa-solid fa-star text-kids-orange text-4xl animate-spin-slow" style="animation-delay: 0.2s;"
+                    id="thirdStar"></i>
+            </div>
+
+            <!-- Score Summary -->
+            <div class="bg-kids-bg rounded-2xl p-4 mb-6 text-left shadow-inner">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-kids-text font-semibold">Correct:</span>
+                    <span id="correctCatchesDisplay" class="text-xl font-bold text-kids-green">0</span>
+                </div>
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-kids-text font-semibold">Missed:</span>
+                    <span id="incorrectCatchesDisplay" class="text-xl font-bold text-kids-red">0</span>
+                </div>
+                <div class="h-0.5 w-full bg-white my-2"></div>
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-kids-text font-bold">Accuracy:</span>
+                    <span id="accuracyPercentage" class="text-2xl font-bold text-kids-blue">100%</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-kids-text font-semibold">Time:</span>
+                    <span id="totalTimeDisplay" class="text-xl font-bold text-kids-text">0:00</span>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col gap-3">
+                <button onclick="restartGame()"
+                    class="w-full bg-[#3B82F6] text-white font-fredoka font-bold text-xl py-4 rounded-2xl shadow-[0_8px_0_#1D4ED8] transition-all duration-150 active:translate-y-[8px] active:shadow-none">
+                    <i class="fas fa-rotate-right mr-2"></i> PLAY AGAIN
+                </button>
+                <div class="flex gap-3">
+                    <a href="{% url 'game:level_select' %}"
+                        class="flex-1 bg-[#F9B42D] text-white font-fredoka font-bold text-lg py-3 rounded-2xl shadow-[0_8px_0_#D97706] transition-all duration-150 active:translate-y-[8px] active:shadow-none inline-flex items-center justify-center">
+                        <i class="fas fa-list mr-2"></i> Levels
+                    </a>
+                    <a href="{% url 'game:home' %}"
+                        class="flex-1 bg-[#22C55E] text-white font-fredoka font-bold text-lg py-3 rounded-2xl shadow-[0_8px_0_#15803D] transition-all duration-150 active:translate-y-[8px] active:shadow-none inline-flex items-center justify-center">
+                        <i class="fas fa-home mr-2"></i> Home
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Helper function to draw rounded rectangles
+    function drawRoundedRect(ctx, x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + width - radius, y);
+        ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+        ctx.lineTo(x + width, y + height - radius);
+        ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        ctx.lineTo(x + radius, y + height);
+        ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+    }
+
+    // Game configuration from Django
+    const gameConfig = {{ config_json| safe }};
+
+    // Preload custom basket image if uploaded
+    const customBasketImg = (() => {
+        const url = '{{ basket_url }}';
+        if (url) {
+            const img = new Image();
+            img.src = url;
+            return img;
+        }
+        return null;
+    })();
+
+    // Preload uploaded images for game elements
+    const preloadedImages = {};
+    // Animals/Shapes: image_url in data entries
+    if (gameConfig.mode.data) {
+        for (const [key, val] of Object.entries(gameConfig.mode.data)) {
+            if (val.image_url) {
+                const img = new Image();
+                img.src = val.image_url;
+                preloadedImages[key] = img;
+            }
+        }
+    }
+    // Alphabet: image_map with letter -> url
+    if (gameConfig.mode.image_map) {
+        for (const [key, url] of Object.entries(gameConfig.mode.image_map)) {
+            const img = new Image();
+            img.src = url;
+            preloadedImages[key] = img;
+        }
+    }
+
+    // Game constants
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const CANVAS_WIDTH = canvas.width;
+    const CANVAS_HEIGHT = canvas.height;
+
+    // Spawn grid configuration
+    const ITEM_WIDTH = 80;
+    const ITEM_HEIGHT = 80;
+    const COLUMNS = 10; // Divide canvas into columns
+    const COLUMN_WIDTH = CANVAS_WIDTH / COLUMNS;
+    const MIN_VERTICAL_SPACING = 200; // Minimum pixels between items vertically
+    const MIN_SPAWN_DELAY = 2200; // Increased to compensate for much slower base speeds
+
+    // Game state
+    let gameState = {
+        score: 0,
+        hearts: gameConfig.level.starting_hearts,
+        correctCatches: 0,
+        incorrectCatches: 0,
+        timeRemaining: gameConfig.level.time_limit,
+        startTime: null,
+        gameOver: false,
+        won: false,
+        currentTarget: null,
+        customSpeedMultiplier: 1.0,
+        nextCorrectSpawnTime: 0,
+        correctElementActive: false
+    };
+
+    // Basket
+    const basket = {
+        width: 120,
+        height: 80,
+        x: CANVAS_WIDTH / 2 - 60,
+        y: CANVAS_HEIGHT - 120,
+        color: '#ff6b6b'
+    };
+
+    // Falling items
+    let items = [];
+    let spawnState = {
+        lastSpawnTime: 0,
+        columnBag: [],
+        lastSpawnedColumn: -1
+    };
+
+    // Hand tracking
+    let hands, camera;
+    let handX = null;
+    let calibration = null;
+
+    // Kalman Filter for smooth hand tracking
+    class KalmanFilter {
+        constructor(R = 0.01, Q = 3) {
+            this.R = R;
+            this.Q = Q;
+            this.x = 0;
+            this.P = 1;
+        }
+
+        filter(measurement) {
+            this.P = this.P + this.Q;
+            const K = this.P / (this.P + this.R);
+            this.x = this.x + K * (measurement - this.x);
+            this.P = (1 - K) * this.P;
+            return this.x;
+        }
+    }
+
+    const kalmanX = new KalmanFilter(0.01, 3);
+    let timerInterval = null;
+
+    function loadCalibration() {
+        const saved = localStorage.getItem('handCalibration');
+        if (saved) {
+            calibration = JSON.parse(saved);
+            console.log('Calibration loaded:', calibration);
+        } else {
+            console.warn('No calibration found. Using defaults.');
+            calibration = {
+                leftBound: 0.2,
+                rightBound: 0.8
+            };
+        }
+    }
+
+    function loadCustomSpeed() {
+        const saved = localStorage.getItem('customSpeed');
+        if (saved) {
+            gameState.customSpeedMultiplier = parseFloat(saved);
+            document.getElementById('speedSlider').value = gameState.customSpeedMultiplier;
+            updateSpeedDisplay();
+        }
+    }
+
+    function saveCustomSpeed() {
+        localStorage.setItem('customSpeed', gameState.customSpeedMultiplier.toString());
+    }
+
+    function updateSpeedDisplay() {
+        document.getElementById('speedValue').textContent = gameState.customSpeedMultiplier.toFixed(1) + 'x';
+    }
+
+    document.getElementById('speedSlider').addEventListener('input', (e) => {
+        gameState.customSpeedMultiplier = parseFloat(e.target.value);
+        updateSpeedDisplay();
+        saveCustomSpeed();
+    });
+
+    function initializeHands() {
+        const videoElement = document.getElementById('videoElement');
+
+        hands = new Hands({
+            locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+            }
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onHandResults);
+
+        camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({ image: videoElement });
+            },
+            width: 640,
+            height: 480
+        });
+
+        camera.start();
+    }
+
+    function onHandResults(results) {
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const landmarks = results.multiHandLandmarks[0];
+            const wrist = landmarks[0];
+            const normalizedX = 1 - wrist.x;
+
+            let mappedX;
+            if (normalizedX < calibration.leftBound) {
+                mappedX = 0;
+            } else if (normalizedX > calibration.rightBound) {
+                mappedX = 1;
+            } else {
+                mappedX = (normalizedX - calibration.leftBound) / (calibration.rightBound - calibration.leftBound);
+            }
+
+            const rawBasketX = mappedX * (CANVAS_WIDTH - basket.width);
+            const smoothedBasketX = kalmanX.filter(rawBasketX);
+            basket.x = smoothedBasketX;
+        }
+    }
+
+    function selectNewTarget() {
+        const correctItems = gameConfig.mode.correct_items;
+        const targetItem = correctItems[Math.floor(Math.random() * correctItems.length)];
+        gameState.currentTarget = targetItem;
+        updateTargetDisplay();
+        announceTarget();
+    }
+
+    function updateTargetDisplay() {
+        const target = gameState.currentTarget;
+        const itemType = gameConfig.mode.item_type;
+        const modeData = gameConfig.mode.data;
+
+        let displayText = target;
+
+        if (itemType === 'phonics' && gameConfig.mode.phonics_map) {
+            displayText = gameConfig.mode.phonics_map[target];
+        } else if (modeData && modeData[target]) {
+            displayText = modeData[target].name;
+        }
+
+        document.getElementById('targetDisplay').textContent = displayText;
+    }
+
+    function announceTarget() {
+        const target = gameState.currentTarget;
+        const audioTemplate = gameConfig.mode.audio_template;
+        const itemType = gameConfig.mode.item_type;
+        const modeData = gameConfig.mode.data;
+
+        let audioText = audioTemplate;
+
+        if (itemType === 'uppercase' || itemType === 'lowercase') {
+            audioText = audioTemplate.replace('{item}', target);
+        } else if (itemType === 'phonics') {
+            const phonics = gameConfig.mode.phonics_map[target];
+            audioText = audioTemplate.replace('{phonics}', phonics);
+        } else if (itemType === 'picture' && modeData) {
+            const name = modeData[target].name;
+            audioText = audioTemplate.replace('{name}', name);
+        } else if (itemType === 'picture+word' && modeData) {
+            const name = modeData[target].name;
+            audioText = audioTemplate.replace('{name}', name);
+        } else if (itemType === 'riddle' && modeData) {
+            const riddle = modeData[target].riddle;
+            audioText = audioTemplate.replace('{riddle}', riddle);
+        }
+
+        speak(audioText);
+    }
+
+    // Refills and shuffles the column bag for even distribution
+    function refillColumnBag() {
+        let newBag = Array.from({ length: COLUMNS }, (_, i) => i);
+
+        // Fisher-Yates Shuffle
+        for (let i = newBag.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [newBag[i], newBag[j]] = [newBag[j], newBag[i]];
+        }
+
+        // Prevent back-to-back spawns in the same column across bag refills
+        if (newBag[0] === spawnState.lastSpawnedColumn) {
+            const lastIdx = newBag.length - 1;
+            [newBag[0], newBag[lastIdx]] = [newBag[lastIdx], newBag[0]];
+        }
+
+        spawnState.columnBag = newBag;
+    }
+
+    // Strict Euclidean distance check against all active items
+    function isSpatiallySafe(spawnX, spawnY) {
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+
+            // Using Euclidean distance based on centers
+            const itemCenterX = item.x + (ITEM_WIDTH / 2);
+            const itemCenterY = item.y + (ITEM_HEIGHT / 2);
+            const spawnCenterX = spawnX + (ITEM_WIDTH / 2);
+            const spawnCenterY = spawnY + (ITEM_HEIGHT / 2);
+
+            const dx = spawnCenterX - itemCenterX;
+            const dy = spawnCenterY - itemCenterY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+
+            if (distance < MIN_VERTICAL_SPACING) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Get a safe spawn position using shuffle bag
+    function getSafeSpawnPosition() {
+        if (spawnState.columnBag.length === 0) {
+            refillColumnBag();
+        }
+
+        let selectedColumn = -1;
+        let safeX = null;
+        const spawnY = -ITEM_HEIGHT; // Where the item will appear
+        const rejectedColumns = [];
+
+        while (spawnState.columnBag.length > 0) {
+            const col = spawnState.columnBag.shift();
+
+            // Calculate X with slight jitter, keeping it within the column
+            const columnStartX = col * COLUMN_WIDTH;
+            const maxJitter = COLUMN_WIDTH - ITEM_WIDTH;
+            const testX = columnStartX + (Math.random() * maxJitter);
+
+            if (isSpatiallySafe(testX, spawnY)) {
+                selectedColumn = col;
+                safeX = testX;
+                break;
+            } else {
+                rejectedColumns.push(col);
+            }
+        }
+
+        // Return unused columns securely for next tries
+        if (selectedColumn !== -1) {
+            spawnState.columnBag.unshift(...rejectedColumns);
+            spawnState.lastSpawnedColumn = selectedColumn;
+        } else {
+            // Restore bag entirely if spatial failure so it tries again
+            spawnState.columnBag = rejectedColumns;
+        }
+
+        return safeX;
+    }
+
+    class FallingItem {
+        constructor(forceCorrect = false, spawnX = null) {
+            this.width = ITEM_WIDTH;
+            this.height = ITEM_HEIGHT;
+
+            // Use provided X position or get a safe one
+            if (spawnX !== null) {
+                this.x = spawnX;
+            } else {
+                const safeX = getSafeSpawnPosition();
+                this.x = safeX !== null ? safeX : Math.random() * (CANVAS_WIDTH - this.width);
+            }
+
+            this.y = -this.height;
+
+            if (forceCorrect) {
+                this.content = gameState.currentTarget;
+                this.isCorrect = true;
+                gameState.correctElementActive = true;
+            } else {
+                const wrongItems = gameConfig.mode.wrong_items;
+                this.content = wrongItems[Math.floor(Math.random() * wrongItems.length)];
+                this.isCorrect = false;
+            }
+
+            this.itemType = gameConfig.mode.item_type;
+            this.modeData = gameConfig.mode.data;
+        }
+
+        update() {
+            const baseSpeed = gameConfig.level.base_speed;
+            const actualSpeed = baseSpeed * gameState.customSpeedMultiplier;
+            this.y += actualSpeed;
+        }
+
+        draw() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(this.x + 5, this.y + 5, this.width, this.height);
+
+            ctx.fillStyle = this.isCorrect ? '#4ade80' : '#f87171';
+            drawRoundedRect(ctx, this.x, this.y, this.width, this.height, 12);
+            ctx.fill();
+
+            // Check if this item has an uploaded image
+            const itemImage = preloadedImages[this.content];
+
+            if (itemImage && itemImage.complete && itemImage.naturalWidth > 0) {
+                // Draw uploaded image
+                const padding = 8;
+                const imgSize = this.width - padding * 2;
+                ctx.save();
+                // Clip to rounded rect
+                drawRoundedRect(ctx, this.x + padding, this.y + padding, imgSize, imgSize, 8);
+                ctx.clip();
+                ctx.drawImage(itemImage, this.x + padding, this.y + padding, imgSize, imgSize);
+                ctx.restore();
+
+                // Show word below image for picture+word mode
+                if (this.itemType === 'picture+word' && this.modeData) {
+                    ctx.fillStyle = '#fff';
+                    ctx.font = 'bold 14px Fredoka';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    const word = this.modeData[this.content].name.toUpperCase();
+                    ctx.fillText(word, this.x + this.width / 2, this.y + this.height - 10);
+                }
+            } else if (this.itemType === 'picture+word' && this.modeData) {
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 32px Fredoka';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.content, this.x + this.width / 2, this.y + this.height / 3);
+
+                ctx.font = 'bold 14px Fredoka';
+                const word = this.modeData[this.content].name.toUpperCase();
+                ctx.fillText(word, this.x + this.width / 2, this.y + this.height * 2 / 3);
+            } else {
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 40px Fredoka';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.content, this.x + this.width / 2, this.y + this.height / 2);
+            }
+        }
+
+        isOffScreen() {
+            return this.y > CANVAS_HEIGHT;
+        }
+
+        collidesWithBasket() {
+            return this.x < basket.x + basket.width &&
+                this.x + this.width > basket.x &&
+                this.y < basket.y + basket.height &&
+                this.y + this.height > basket.y;
+        }
+    }
+
+    function drawBasket() {
+        // If a custom basket image is uploaded and loaded, draw it
+        if (customBasketImg && customBasketImg.complete && customBasketImg.naturalWidth > 0) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+            ctx.fillRect(basket.x + 4, basket.y + 4, basket.width, basket.height);
+            ctx.save();
+            drawRoundedRect(ctx, basket.x, basket.y, basket.width, basket.height, 15);
+            ctx.clip();
+            ctx.drawImage(customBasketImg, basket.x, basket.y, basket.width, basket.height);
+            ctx.restore();
+            return;
+        }
+
+        // Default basket rendering
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+        ctx.fillRect(basket.x + 5, basket.y + 5, basket.width, basket.height);
+
+        const gradient = ctx.createLinearGradient(basket.x, basket.y, basket.x, basket.y + basket.height);
+        gradient.addColorStop(0, '#ff6b6b');
+        gradient.addColorStop(1, '#ee5a6f');
+        ctx.fillStyle = gradient;
+        drawRoundedRect(ctx, basket.x, basket.y, basket.width, basket.height, 15);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(basket.x + basket.width / 2, basket.y + 10, basket.width / 2 - 10, Math.PI, 0);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 24px Fredoka';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🧺', basket.x + basket.width / 2, basket.y + basket.height / 2 + 5);
+    }
+
+    function spawnItem(timestamp) {
+        // Check if enough time has passed since last spawn
+        if (timestamp - spawnState.lastSpawnTime < MIN_SPAWN_DELAY) {
+            return;
+        }
+
+        // Check if it's time to spawn the correct element
+        if (!gameState.correctElementActive && timestamp >= gameState.nextCorrectSpawnTime) {
+            const spawnX = getSafeSpawnPosition();
+            if (spawnX !== null) {
+                items.push(new FallingItem(true, spawnX));
+                spawnState.lastSpawnTime = timestamp;
+                console.log('Spawned correct element:', gameState.currentTarget);
+            }
+            return; // Don't spawn distractor in same frame
+        }
+
+        // Spawn distractor items
+        if (items.length < gameConfig.mode.items_on_screen) {
+            const spawnX = getSafeSpawnPosition();
+            if (spawnX !== null) {
+                items.push(new FallingItem(false, spawnX));
+                spawnState.lastSpawnTime = timestamp;
+            }
+        }
+    }
+
+    function scheduleNextCorrectElement(currentTimestamp) {
+        // Drastically increased delay range for slower core speed
+        let delay = (Math.random() * (12 - 5) + 5) * 1000;
+
+        if (gameState.timeRemaining < 10) {
+            delay = Math.min(delay, 4000);
+        }
+
+        gameState.nextCorrectSpawnTime = currentTimestamp + delay;
+        gameState.correctElementActive = false;
+
+        console.log(`Next correct element (${gameState.currentTarget}) scheduled in ${(delay / 1000).toFixed(1)} seconds`);
+    }
+
+    function update(timestamp) {
+        spawnItem(timestamp);
+
+        for (let i = items.length - 1; i >= 0; i--) {
+            const item = items[i];
+            item.update();
+
+            if (item.collidesWithBasket()) {
+                handleCatch(item);
+                items.splice(i, 1);
+            } else if (item.isOffScreen()) {
+                if (item.isCorrect) {
+                    gameState.correctElementActive = false;
+                    scheduleNextCorrectElement(timestamp);
+                }
+                items.splice(i, 1);
+            }
+        }
+    }
+
+    function handleCatch(item) {
+        if (item.isCorrect) {
+            gameState.score += 10;
+            gameState.correctCatches++;
+            updateScoreDisplay();
+
+            confetti({
+                particleCount: 30,
+                spread: 60,
+                origin: {
+                    x: (basket.x + basket.width / 2) / CANVAS_WIDTH,
+                    y: basket.y / CANVAS_HEIGHT
+                }
+            });
+
+            speak('Correct!');
+            selectNewTarget();
+            scheduleNextCorrectElement(performance.now());
+        } else {
+            gameState.hearts--;
+            gameState.incorrectCatches++;
+            updateHeartsDisplay();
+            updateScoreDisplay();
+
+            canvas.classList.add('shake');
+            setTimeout(() => canvas.classList.remove('shake'), 500);
+
+            speak('Try again!');
+
+            if (gameState.hearts <= 0) {
+                endGame(false);
+            }
+        }
+    }
+
+    function gameLoop(timestamp) {
+        if (gameState.gameOver) return;
+
+        ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        update(timestamp);
+        items.forEach(item => item.draw());
+        drawBasket();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function updateScoreDisplay() {
+        const display = document.getElementById('scoreDisplay');
+        display.textContent = gameState.score;
+        display.classList.add('score-bounce');
+        setTimeout(() => display.classList.remove('score-bounce'), 600);
+
+        const totalAttempts = gameState.correctCatches + gameState.incorrectCatches;
+        const accuracy = totalAttempts > 0 ? (gameState.correctCatches / totalAttempts * 100).toFixed(1) : 100;
+        document.getElementById('accuracyDisplay').textContent = `Accuracy: ${accuracy}%`;
+    }
+
+    function updateHeartsDisplay() {
+        const display = document.getElementById('heartsDisplay');
+        display.innerHTML = '';
+
+        for (let i = 0; i < gameConfig.level.starting_hearts; i++) {
+            const heart = document.createElement('i');
+
+            if (i >= gameState.hearts) {
+                heart.className = 'fa-regular fa-heart text-gray-400 text-3xl drop-shadow-md';
+                heart.classList.add('heart-lost');
+            } else {
+                heart.className = 'fa-solid fa-heart text-kids-red text-3xl drop-shadow-md transition-transform hover:scale-110';
+            }
+
+            display.appendChild(heart);
+        }
+    }
+
+    function updateTimerDisplay() {
+        const minutes = Math.floor(gameState.timeRemaining / 60);
+        const seconds = gameState.timeRemaining % 60;
+        const timeString = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+        const wrapper = document.getElementById('timerWrapper');
+        const display = document.getElementById('timerDisplay');
+        display.textContent = timeString;
+
+        if (gameState.timeRemaining <= 10 && gameState.timeRemaining > 0) {
+            display.classList.add('text-kids-red', 'animate-pulse');
+            display.classList.remove('text-kids-text');
+        } else {
+            display.classList.remove('text-kids-red', 'animate-pulse');
+            display.classList.add('text-kids-text');
+        }
+
+        if (gameState.timeRemaining <= 0) {
+            endGame(false, true);
+        }
+    }
+
+    function startTimer() {
+        gameState.startTime = Date.now();
+        timerInterval = setInterval(() => {
+            if (!gameState.gameOver) {
+                gameState.timeRemaining--;
+                updateTimerDisplay();
+            }
+        }, 1000);
+    }
+
+    function speak(text) {
+        if ('speechSynthesis' in window) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 1.0;
+            utterance.pitch = 1.2;
+            speechSynthesis.speak(utterance);
+        }
+    }
+
+    function endGame(won, timeout = false) {
+        gameState.gameOver = true;
+        gameState.won = won;
+
+        if (timerInterval) {
+            clearInterval(timerInterval);
+        }
+
+        const modal = document.getElementById('gameOverModal');
+        const icon = document.getElementById('gameOverIcon');
+        const title = document.getElementById('gameOverTitle');
+
+        if (timeout) {
+            icon.textContent = '⏰';
+            title.textContent = 'Time\'s Up!';
+            title.style.color = '#f59e0b';
+            speak('Time is up!');
+        } else if (won) {
+            icon.textContent = '🎉';
+            title.textContent = 'You Won!';
+            title.style.color = '#4ade80';
+            confetti({
+                particleCount: 200,
+                spread: 100,
+                origin: { y: 0.6 }
+            });
+            speak('Congratulations! You won!');
+        } else {
+            icon.textContent = '😢';
+            title.textContent = 'Game Over';
+            title.style.color = '#f87171';
+            speak('Game over. Try again!');
+        }
+
+        const totalAttempts = gameState.correctCatches + gameState.incorrectCatches;
+        const accuracy = totalAttempts > 0 ? (gameState.correctCatches / totalAttempts * 100).toFixed(1) : 100;
+        const timeElapsed = gameConfig.level.time_limit - gameState.timeRemaining;
+        const minutes = Math.floor(timeElapsed / 60);
+        const seconds = timeElapsed % 60;
+
+        document.getElementById('correctCatchesDisplay').textContent = gameState.correctCatches;
+        document.getElementById('incorrectCatchesDisplay').textContent = gameState.incorrectCatches;
+        document.getElementById('accuracyPercentage').textContent = accuracy + '%';
+        document.getElementById('totalTimeDisplay').textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+        modal.classList.remove('hidden');
+    }
+
+    function restartGame() {
+        window.location.reload();
+    }
+
+    window.addEventListener('load', () => {
+        loadCalibration();
+        loadCustomSpeed();
+        initializeHands();
+        updateHeartsDisplay();
+        updateTimerDisplay();
+        selectNewTarget();
+
+        gameState.nextCorrectSpawnTime = performance.now() + 2000;
+
+        startTimer();
+        requestAnimationFrame(gameLoop);
+
+        speak(`Welcome to ${gameConfig.mode.name} at ${gameConfig.level.name} level!`);
+    });
+</script>
+{% endblock %}

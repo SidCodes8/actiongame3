@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+
+{% block title %}Fun Catch - Home{% endblock %}
+
+{% block extra_styles %}
+<style>
+    .neon-title {
+        font-family: 'Luckiest Guy', cursive;
+        color: #22d3ee;
+        line-height: 1;
+        text-shadow:
+            0 0 4px  rgba(43, 254, 250, 0.5),
+            0 0 10px rgba(43, 254, 250, 0.4),
+            0 0 25px rgba(43, 254, 250, 0.3),
+            0 0 50px rgba(43, 254, 250, 0.15),
+            0 4px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    .mascot-wrap {
+        position: relative;
+        display: inline-block;
+    }
+
+    .mascot-glow {
+        position: absolute;
+        top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+        width: 200px; height: 200px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(34,211,238,0.18) 0%, transparent 70%);
+        pointer-events: none;
+    }
+
+    .loading-bar-track {
+        width: 340px;
+        height: 14px;
+        border-radius: 50px;
+        border: 3px solid #2bfefa;
+        padding: 2px;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 0 10px rgba(43,254,250,0.4);
+    }
+
+    .loading-bar-fill {
+        height: 100%;
+        border-radius: 50px;
+        background: #22d3ee;
+        animation: loading-bar 2.5s ease-out forwards;
+        box-shadow: 0 0 8px rgba(34,211,238,0.8);
+    }
+
+    @keyframes loading-bar {
+        from { width: 0%; }
+        to   { width: 100%; }
+    }
+
+    .feature-card {
+        background: rgba(255,255,255,0.07);
+        border: 1px solid rgba(34,211,238,0.25);
+        backdrop-filter: blur(8px);
+        border-radius: 24px;
+        padding: 1.5rem;
+        transition: transform 0.25s ease, border-color 0.25s ease;
+    }
+
+    .feature-card:hover {
+        transform: translateY(-5px);
+        border-color: rgba(34,211,238,0.6);
+    }
+
+    .home-btn {
+        background: #22d3ee;
+        color: white;
+        font-family: 'Fredoka', sans-serif;
+        font-weight: 700;
+        font-size: 1.35rem;
+        letter-spacing: 0.05em;
+        padding: 1rem 4rem;
+        border-radius: 50px;
+        border: none;
+        cursor: pointer;
+        box-shadow: 0 4px 4px rgba(0,0,0,0.25), 0 0 20px rgba(34,211,238,0.3);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        text-decoration: none;
+        display: inline-block;
+    }
+
+    .home-btn:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 25px rgba(34,211,238,0.55);
+    }
+
+    .calib-link {
+        color: rgba(255,255,255,0.65);
+        font-size: 1rem;
+        transition: color 0.2s ease;
+        text-decoration: none;
+    }
+
+    .calib-link:hover {
+        color: #22d3ee;
+    }
+
+    /* Stagger fade-in for sections */
+    .delay-1 { animation-delay: 0.1s; opacity: 0; animation-fill-mode: forwards; }
+    .delay-2 { animation-delay: 0.25s; opacity: 0; animation-fill-mode: forwards; }
+    .delay-3 { animation-delay: 0.45s; opacity: 0; animation-fill-mode: forwards; }
+    .delay-4 { animation-delay: 0.65s; opacity: 0; animation-fill-mode: forwards; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen flex flex-col items-center justify-center px-6 py-12 relative">
+
+    <!-- ── Title section ─────────────────────────────────── -->
+    <div class="text-center mb-2 fade-in delay-1" style="margin-top: -40px;">
+        <h1 class="neon-title" style="font-size: clamp(5rem, 12vw, 9rem);">FALLING &amp;</h1>
+        <h1 class="neon-title" style="font-size: clamp(5rem, 12vw, 9rem); margin-top: -0.2em;">CATCH!</h1>
+    </div>
+
+    <!-- ── Mascot ─────────────────────────────────────────── -->
+    <div class="mascot-wrap float-anim fade-in delay-2" style="margin-top: -1rem; margin-bottom: 2.5rem;">
+        <div class="mascot-glow"></div>
+        {% if mascot_url %}
+        <img src="{{ mascot_url }}" alt="Game Mascot" style="width: 120px; height: 120px; object-fit: cover; border-radius: 20px; filter: drop-shadow(0 0 18px rgba(34,211,238,0.6));">
+        {% else %}
+        <div style="font-size: 6rem; filter: drop-shadow(0 0 18px rgba(34,211,238,0.6));">🤖</div>
+        {% endif %}
+    </div>
+
+    <!-- ── Loading bar ────────────────────────────────────── -->
+    <div class="fade-in delay-3 flex flex-col items-center gap-3 mb-8">
+        <div class="loading-bar-track">
+            <div class="loading-bar-fill"></div>
+        </div>
+        <p id="loadingText" style="color: white; font-family: 'Luckiest Guy', cursive; font-size: 1.1rem; letter-spacing: 0.1em; opacity: 0.9;">
+            LOADING....
+        </p>
+    </div>
+    <script>
+        setTimeout(() => {
+            const el = document.getElementById('loadingText');
+            if (el) { el.textContent = 'READY!'; el.style.color = '#00ff88'; }
+        }, 2600);
+    </script>
+
+    <!-- ── Action buttons ────────────────────────────────── -->
+    <div class="fade-in delay-4 flex flex-col items-center gap-4">
+        <a href="{% url 'game:level_select' %}" class="home-btn">
+            <i class="fas fa-play mr-2"></i> START GAME
+        </a>
+        <a href="{% url 'game:calibration' %}" class="calib-link">
+            <i class="fas fa-video mr-2"></i>Calibrate Camera
+        </a>
+    </div>
+
+    <!-- ── Feature cards ─────────────────────────────────── -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-3xl mx-auto mt-16 fade-in" style="animation-delay: 0.8s; opacity: 0; animation-fill-mode: forwards;">
+        <div class="feature-card text-center">
+            <div class="text-4xl mb-3">🔤</div>
+            <h3 class="text-lg font-semibold text-white mb-1">Learn Alphabet</h3>
+            <p style="color: rgba(255,255,255,0.65); font-size: 0.9rem;">Practice letters and phonics</p>
+        </div>
+        <div class="feature-card text-center">
+            <div class="text-4xl mb-3">🐾</div>
+            <h3 class="text-lg font-semibold text-white mb-1">Discover Animals</h3>
+            <p style="color: rgba(255,255,255,0.65); font-size: 0.9rem;">Identify cute creatures</p>
+        </div>
+        <div class="feature-card text-center">
+            <div class="text-4xl mb-3">⬛</div>
+            <h3 class="text-lg font-semibold text-white mb-1">Find Shapes</h3>
+            <p style="color: rgba(255,255,255,0.65); font-size: 0.9rem;">Recognize colors and forms</p>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
